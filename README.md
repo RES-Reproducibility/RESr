@@ -115,7 +115,7 @@ journal (`"ej"` / `"ectj"`) and the action.
 | Function | Sent to | When | Called from RES.jl by |
 |---|---|---|---|
 | `*_filerequest(first, address, address2, ms, url, draft = TRUE)` | author | asks for the replication package (Dropbox file-request link) | `flow_file_requests()` |
-| `*_replicator_assignment(firstname, address, authorlast, ms, revision, back = FALSE, draft = FALSE)` | replicator | a package is assigned (`back = TRUE`: a new round of a paper they had) | `assign()`, `reassign()` |
+| `*_replicator_assignment(firstname, address, authorlast, ms, revision, back = FALSE, draft = FALSE, form = NULL)` | replicator | a package is assigned (`back = TRUE`: a new round of a paper they had). `form` = path of the pre-filled report form: it is attached and the replicator is asked to return `<case_id>-submission.zip` | `assign()`, `reassign()` |
 | `*_randr(firstname, lastname, address, address2, ms, title, url, revision, attachment = TRUE)` | author | revise and resubmit, with the report PDF attached | `flow_rnrs()`, `quick_rnr()` |
 | `*_g2g(firstname, lastname, address, address2, ms, revision, draft = FALSE)` | author | package accepted ("good to go") | `g2g()` |
 | `*_zg2g(firstname, lastname, address, address2 = NULL, ms, revision)` | author | package accepted and published on Zenodo | `zg2g()` |

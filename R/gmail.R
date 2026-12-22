@@ -425,9 +425,27 @@ Damian",
 }
 
 
-ej_replicator_assignment <- function(firstname,address,authorlast,ms,revision, back = FALSE, draft = FALSE){
+ej_replicator_assignment <- function(firstname,address,authorlast,ms,revision, back = FALSE, draft = FALSE, form = NULL){
 
     pnumber = ej_paper_number(authorlast,ms,revision)
+
+    # Report form: if `form` is the path of the pre-filled HTML form (made by
+    # RES.jl from the EJ-report-template), it is attached and the replicator is
+    # asked to return the submission zip. Otherwise the old instructions
+    # (download the template, return an editable document) are used.
+    use_form = !is.null(form) && nzchar(form)
+    if (use_form && !file.exists(form)) stop(paste(form, " does not exist."))
+    if (use_form) {
+        report_note = glue::glue("<b>Important:</b> your report form is attached (<code>{basename(form)}</code>).
+    Open it in a web browser (Chrome, Firefox, Edge or Safari). It works offline and keeps your answers in the browser as you go, so you can close it and come back later on the same computer.
+    When you are done, click <b>Download submission</b> and reply to this email with the file <code>{pnumber}-submission.zip</code>.")
+        template_item = ""
+    } else {
+        report_note = glue::glue("<b>Important:</b> For your report,
+    please follow the naming convention <code>{pnumber}.docx</code> (or <code>{pnumber}.qmd</code> - I need to be able to edit your report, so don't return a <code>.pdf</code> document.)")
+        template_item = "<li>You should get the latest version of our reporting template by downloading the zip archive from <a href=\"https://github.com/RES-Reproducibility/EJ-report-template/releases/latest\">this repository</a>.
+    You will find different versions of the same document (docx, qmd, odt) - pick your favourite and return an editable version to me (not pdf!). Please return via email to this address. </li>"
+    }
     fullurl = ej_db_submitted_path(authorlast,ms,revision,full = TRUE)
 
     if (!(file.exists(fullurl))){
@@ -453,8 +471,7 @@ ej_replicator_assignment <- function(firstname,address,authorlast,ms,revision, b
     <br>
     <br>
 
-    <b>Important:</b> For your report,
-    please follow the naming convention <code>{pnumber}.docx</code> (or <code>{pnumber}.qmd</code> - I need to be able to edit your report, so don't return a <code>.pdf</code> document.)
+    {report_note}
     <br>
     <br>
 
@@ -466,8 +483,7 @@ ej_replicator_assignment <- function(firstname,address,authorlast,ms,revision, b
     <li><a href=\"https://www.dropbox.com/sh/rgu8mx0s2y5pxcr/AABfokF56ORGRiQYTT_oZbqba?dl=0\">here</a> is the read only dropbox folder with all submitted packages.</li>
     <li><a href=\"https://docs.google.com/spreadsheets/d/1D7nhTs8ao9yIW-PQ_z4zjYNB3pGMWcLWABtaA4I_WL0/edit?usp=sharing\">here</a> is the main google sheet where we keep track of packages (please remember to mark the package as B when you send it back to me).</li>
     <li><a href=\"https://res-reproducibility.github.io/EJ-Workflow/\">here</a> is the current workflow (look at the Replicator section).</li>
-    <li>You should get the latest version of our reporting template by downloading the zip archive from <a href=\"https://github.com/RES-Reproducibility/EJ-report-template/releases/latest\">this repository</a>.
-    You will find different versions of the same document (docx, qmd, odt) - pick your favourite and return an editable version to me (not pdf!). Please return via email to this address. </li>
+    {template_item}
     <li><a href=\"https://www.dropbox.com/scl/fo/6d8bhz3jvt9h1r6x8h2s9/h?rlkey=f1avppi3lf8m3h6raphpde6rm&dl=0\">here</a> is the dropbox folder with replication reports.</li>
     </ol>
 
@@ -496,8 +512,7 @@ ej_replicator_assignment <- function(firstname,address,authorlast,ms,revision, b
     <br>
 
     Please reply on this email thread for related communications,
-    in particular, to return your report. <b>Important:</b> For your report,
-    please follow the naming convention <code>{pnumber}.docx</code> (or <code>{pnumber}.qmd</code> - I need to be able to edit your report, so don't return a <code>.pdf</code> document.)
+    in particular, to return your report. {report_note}
     <br>
     <br>
 
@@ -509,8 +524,7 @@ ej_replicator_assignment <- function(firstname,address,authorlast,ms,revision, b
     <li><a href=\"https://www.dropbox.com/sh/rgu8mx0s2y5pxcr/AABfokF56ORGRiQYTT_oZbqba?dl=0\">here</a> is the read only dropbox folder with all submitted packages.</li>
     <li><a href=\"https://docs.google.com/spreadsheets/d/1D7nhTs8ao9yIW-PQ_z4zjYNB3pGMWcLWABtaA4I_WL0/edit?usp=sharing\">here</a> is the main google sheet where we keep track of packages (please remember to mark the package as B when you send it back to me).</li>
     <li><a href=\"https://res-reproducibility.github.io/EJ-Workflow/\">here</a> is the current workflow (look at the Replicator section).</li>
-    <li>You should get the latest version of our reporting template by downloading the zip archive from <a href=\"https://github.com/RES-Reproducibility/EJ-report-template/releases/latest\">this repository</a>.
-    You will find different versions of the same document (docx, qmd, odt) - pick your favourite and return an editable version to me (not pdf!). Please return via email to this address. </li>
+    {template_item}
     <li><a href=\"https://www.dropbox.com/scl/fo/6d8bhz3jvt9h1r6x8h2s9/h?rlkey=f1avppi3lf8m3h6raphpde6rm&dl=0\">here</a> is the dropbox folder with replication reports.</li>
     </ol>
 
@@ -539,6 +553,7 @@ ej_replicator_assignment <- function(firstname,address,authorlast,ms,revision, b
         gmailr::gm_from("'EJ Data Editor' <ejdataeditor@gmail.com>") |>
         gmailr::gm_subject(subject) |>
         gmailr::gm_html_body(body = message_body)
+    if (use_form) email <- gmailr::gm_attach_file(email, form)
     if (draft){
         gmailr::gm_create_draft(email)
     } else {
@@ -873,9 +888,27 @@ Damian",
 }
 
 
-ectj_replicator_assignment <- function(firstname,address,authorlast,ms,revision, back = FALSE, draft = FALSE){
+ectj_replicator_assignment <- function(firstname,address,authorlast,ms,revision, back = FALSE, draft = FALSE, form = NULL){
 
     pnumber = ej_paper_number(authorlast,ms,revision)
+
+    # Report form: if `form` is the path of the pre-filled HTML form (made by
+    # RES.jl from the EctJ-report-template), it is attached and the replicator is
+    # asked to return the submission zip. Otherwise the old instructions
+    # (download the template, return an editable document) are used.
+    use_form = !is.null(form) && nzchar(form)
+    if (use_form && !file.exists(form)) stop(paste(form, " does not exist."))
+    if (use_form) {
+        report_note = glue::glue("<b>Important:</b> your report form is attached (<code>{basename(form)}</code>).
+    Open it in a web browser (Chrome, Firefox, Edge or Safari). It works offline and keeps your answers in the browser as you go, so you can close it and come back later on the same computer.
+    When you are done, click <b>Download submission</b> and reply to this email with the file <code>{pnumber}-submission.zip</code>.")
+        template_item = ""
+    } else {
+        report_note = glue::glue("<b>Important:</b> For your report,
+    please follow the naming convention <code>{pnumber}.docx</code> (or <code>{pnumber}.qmd</code> - I need to be able to edit your report, so don't return a <code>.pdf</code> document.)")
+        template_item = "<li>You should get the latest version of our reporting template by downloading the zip archive from <a href=\"https://github.com/RES-Reproducibility/EctJ-report-template/releases/latest\">this repository</a>.
+    You will find different versions of the same document (docx, qmd, odt) - pick your favourite and return an editable version to me (not pdf!). Please return via email to this address. </li>"
+    }
     fullurl = ectj_db_submitted_path(authorlast,ms,revision,full = TRUE)
 
     if (!(file.exists(fullurl))){
@@ -900,8 +933,7 @@ ectj_replicator_assignment <- function(firstname,address,authorlast,ms,revision,
     <br>
     <br>
 
-    <b>Important:</b> For your report,
-    please follow the naming convention <code>{pnumber}.docx</code> (or <code>{pnumber}.qmd</code> - I need to be able to edit your report, so don't return a <code>.pdf</code> document.)
+    {report_note}
     <br>
     <br>
 
@@ -913,8 +945,7 @@ ectj_replicator_assignment <- function(firstname,address,authorlast,ms,revision,
     <li><a href=\"https://www.dropbox.com/sh/cuae2bh6tvwr9v2/AAAP3eMLS0udm-0JFPev2ab6a?dl=0\">here</a> is the read only dropbox folder with all submitted packages.</li>
     <li><a href=\"https://docs.google.com/spreadsheets/d/1fCz0ZyK7Fsw2E9jbgKgedtoDgmBePk2V_0cuyHijfv0/edit?gid=669588850#gid=669588850\">here</a> is the main google sheet where we keep track of packages (please remember to mark the package as B when you send it back to me).</li>
     <li><a href=\"https://res-reproducibility.github.io/EJ-Workflow/\">here</a> is the current workflow (look at the Replicator section).</li>
-    <li>You should get the latest version of our reporting template by downloading the zip archive from <a href=\"https://github.com/RES-Reproducibility/EctJ-report-template/releases/latest\">this repository</a>.
-    You will find different versions of the same document (docx, qmd, odt) - pick your favourite and return an editable version to me (not pdf!). Please return via email to this address. </li>
+    {template_item}
     <li><a href=\"https://www.dropbox.com/scl/fo/2phgdu2gjdcfsuwfjj8dn/ABDXn1ZzGbkr85TylNzFyok?rlkey=vzos2u45ibrg1d47e3fd7cirz&st=5low7gr1&dl=0\">here</a> is the dropbox folder with previous replication reports.</li>
     </ol>
 
@@ -943,8 +974,7 @@ ectj_replicator_assignment <- function(firstname,address,authorlast,ms,revision,
     <br>
 
     Please reply on this email thread for related communications,
-    in particular, to return your report. <b>Important:</b> For your report,
-    please follow the naming convention <code>{pnumber}.docx</code> (or <code>{pnumber}.qmd</code> - I need to be able to edit your report, so don't return a <code>.pdf</code> document.)
+    in particular, to return your report. {report_note}
     <br>
     <br>
 
@@ -956,8 +986,7 @@ ectj_replicator_assignment <- function(firstname,address,authorlast,ms,revision,
     <li><a href=\"https://www.dropbox.com/sh/cuae2bh6tvwr9v2/AAAP3eMLS0udm-0JFPev2ab6a?dl=0\">here</a> is the read only dropbox folder with all submitted packages.</li>
     <li><a href=\"https://docs.google.com/spreadsheets/d/1fCz0ZyK7Fsw2E9jbgKgedtoDgmBePk2V_0cuyHijfv0/edit?gid=669588850#gid=669588850\">here</a> is the main google sheet where we keep track of packages (please remember to mark the package as B when you send it back to me).</li>
     <li><a href=\"https://res-reproducibility.github.io/EJ-Workflow/\">here</a> is the current workflow (look at the Replicator section).</li>
-    <li>You should get the latest version of our reporting template by downloading the zip archive from <a href=\"https://github.com/RES-Reproducibility/EctJ-report-template/releases/latest\">this repository</a>.
-    You will find different versions of the same document (docx, qmd, odt) - pick your favourite and return an editable version to me (not pdf!). Please return via email to this address. </li>
+    {template_item}
     </ol>
 
  <br>
@@ -985,6 +1014,7 @@ ectj_replicator_assignment <- function(firstname,address,authorlast,ms,revision,
         gmailr::gm_from("'EctJ Data Editor' <ectjdataeditor@gmail.com>") |>
         gmailr::gm_subject(subject) |>
         gmailr::gm_html_body(body = message_body)
+    if (use_form) email <- gmailr::gm_attach_file(email, form)
     if (draft){
         gmailr::gm_create_draft(email)
     } else {
