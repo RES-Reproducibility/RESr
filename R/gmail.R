@@ -39,19 +39,6 @@ ectj_db_processed <- function(){
     file.path(Sys.getenv("R_DB_EctJ"),"EctJ-3-replication-reports","DE-processed")
 }
 
-#' Private Dropbox share link from an environment variable
-#'
-#' The share links to the Dropbox folders (submitted packages, reports) give
-#' access to anyone who has them, so they are not kept in this (public)
-#' repository. Set them in ~/.Renviron:
-#' RES_LINK_EJ_PACKAGES, RES_LINK_EJ_REPORTS, RES_LINK_ECTJ_PACKAGES, RES_LINK_ECTJ_REPORTS
-#' @keywords internal
-res_link <- function(name){
-    v = Sys.getenv(name)
-    if (v == "") stop(name, " is not set: add it to ~/.Renviron and restart R")
-    v
-}
-
 ej_paper_number <- function(author,ms,rev){
     paste(author,ms,paste0("R",rev),sep = "-")
 }
@@ -476,12 +463,12 @@ ej_replicator_assignment <- function(firstname,address,authorlast,ms,revision, b
 
 
     <ol>
-    <li><a href=\"{res_link('RES_LINK_EJ_PACKAGES')}\">here</a> is the read only dropbox folder with all submitted packages.</li>
+    <li><a href=\"https://www.dropbox.com/sh/rgu8mx0s2y5pxcr/AABfokF56ORGRiQYTT_oZbqba?dl=0\">here</a> is the read only dropbox folder with all submitted packages.</li>
     <li><a href=\"https://docs.google.com/spreadsheets/d/1D7nhTs8ao9yIW-PQ_z4zjYNB3pGMWcLWABtaA4I_WL0/edit?usp=sharing\">here</a> is the main google sheet where we keep track of packages (please remember to mark the package as B when you send it back to me).</li>
     <li><a href=\"https://res-reproducibility.github.io/EJ-Workflow/\">here</a> is the current workflow (look at the Replicator section).</li>
     <li>You should get the latest version of our reporting template by downloading the zip archive from <a href=\"https://github.com/RES-Reproducibility/EJ-report-template/releases/latest\">this repository</a>.
     You will find different versions of the same document (docx, qmd, odt) - pick your favourite and return an editable version to me (not pdf!). Please return via email to this address. </li>
-    <li><a href=\"{res_link('RES_LINK_EJ_REPORTS')}\">here</a> is the dropbox folder with replication reports.</li>
+    <li><a href=\"https://www.dropbox.com/scl/fo/6d8bhz3jvt9h1r6x8h2s9/h?rlkey=f1avppi3lf8m3h6raphpde6rm&dl=0\">here</a> is the dropbox folder with replication reports.</li>
     </ol>
 
     <br>
@@ -519,12 +506,12 @@ ej_replicator_assignment <- function(firstname,address,authorlast,ms,revision, b
 
 
     <ol>
-    <li><a href=\"{res_link('RES_LINK_EJ_PACKAGES')}\">here</a> is the read only dropbox folder with all submitted packages.</li>
+    <li><a href=\"https://www.dropbox.com/sh/rgu8mx0s2y5pxcr/AABfokF56ORGRiQYTT_oZbqba?dl=0\">here</a> is the read only dropbox folder with all submitted packages.</li>
     <li><a href=\"https://docs.google.com/spreadsheets/d/1D7nhTs8ao9yIW-PQ_z4zjYNB3pGMWcLWABtaA4I_WL0/edit?usp=sharing\">here</a> is the main google sheet where we keep track of packages (please remember to mark the package as B when you send it back to me).</li>
     <li><a href=\"https://res-reproducibility.github.io/EJ-Workflow/\">here</a> is the current workflow (look at the Replicator section).</li>
     <li>You should get the latest version of our reporting template by downloading the zip archive from <a href=\"https://github.com/RES-Reproducibility/EJ-report-template/releases/latest\">this repository</a>.
     You will find different versions of the same document (docx, qmd, odt) - pick your favourite and return an editable version to me (not pdf!). Please return via email to this address. </li>
-    <li><a href=\"{res_link('RES_LINK_EJ_REPORTS')}\">here</a> is the dropbox folder with replication reports.</li>
+    <li><a href=\"https://www.dropbox.com/scl/fo/6d8bhz3jvt9h1r6x8h2s9/h?rlkey=f1avppi3lf8m3h6raphpde6rm&dl=0\">here</a> is the dropbox folder with replication reports.</li>
     </ol>
 
  <br>
@@ -923,12 +910,12 @@ ectj_replicator_assignment <- function(firstname,address,authorlast,ms,revision,
 
 
     <ol>
-    <li><a href=\"{res_link('RES_LINK_ECTJ_PACKAGES')}\">here</a> is the read only dropbox folder with all submitted packages.</li>
+    <li><a href=\"https://www.dropbox.com/sh/cuae2bh6tvwr9v2/AAAP3eMLS0udm-0JFPev2ab6a?dl=0\">here</a> is the read only dropbox folder with all submitted packages.</li>
     <li><a href=\"https://docs.google.com/spreadsheets/d/1fCz0ZyK7Fsw2E9jbgKgedtoDgmBePk2V_0cuyHijfv0/edit?gid=669588850#gid=669588850\">here</a> is the main google sheet where we keep track of packages (please remember to mark the package as B when you send it back to me).</li>
     <li><a href=\"https://res-reproducibility.github.io/EJ-Workflow/\">here</a> is the current workflow (look at the Replicator section).</li>
     <li>You should get the latest version of our reporting template by downloading the zip archive from <a href=\"https://github.com/RES-Reproducibility/EctJ-report-template/releases/latest\">this repository</a>.
     You will find different versions of the same document (docx, qmd, odt) - pick your favourite and return an editable version to me (not pdf!). Please return via email to this address. </li>
-    <li><a href=\"{res_link('RES_LINK_ECTJ_REPORTS')}\">here</a> is the dropbox folder with previous replication reports.</li>
+    <li><a href=\"https://www.dropbox.com/scl/fo/2phgdu2gjdcfsuwfjj8dn/ABDXn1ZzGbkr85TylNzFyok?rlkey=vzos2u45ibrg1d47e3fd7cirz&st=5low7gr1&dl=0\">here</a> is the dropbox folder with previous replication reports.</li>
     </ol>
 
     <br>
@@ -966,7 +953,7 @@ ectj_replicator_assignment <- function(firstname,address,authorlast,ms,revision,
 
 
     <ol>
-    <li><a href=\"{res_link('RES_LINK_ECTJ_PACKAGES')}\">here</a> is the read only dropbox folder with all submitted packages.</li>
+    <li><a href=\"https://www.dropbox.com/sh/cuae2bh6tvwr9v2/AAAP3eMLS0udm-0JFPev2ab6a?dl=0\">here</a> is the read only dropbox folder with all submitted packages.</li>
     <li><a href=\"https://docs.google.com/spreadsheets/d/1fCz0ZyK7Fsw2E9jbgKgedtoDgmBePk2V_0cuyHijfv0/edit?gid=669588850#gid=669588850\">here</a> is the main google sheet where we keep track of packages (please remember to mark the package as B when you send it back to me).</li>
     <li><a href=\"https://res-reproducibility.github.io/EJ-Workflow/\">here</a> is the current workflow (look at the Replicator section).</li>
     <li>You should get the latest version of our reporting template by downloading the zip archive from <a href=\"https://github.com/RES-Reproducibility/EctJ-report-template/releases/latest\">this repository</a>.
