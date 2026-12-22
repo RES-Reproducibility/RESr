@@ -1,3 +1,6 @@
+library(data.table)
+library(stringi)
+library(lubridate)
 
 # All related sheets
 
@@ -24,18 +27,32 @@ read_ectj <- function(refresh = FALSE){
     if (refresh){
         x = data.table(
             googlesheets4::read_sheet(
-                EctJsheet_url(),sheet = "List",skip = 1, range = "List!A2:AD1000000",
-                col_types = "cicccccDcccDDccccccDccDddddddd") %>%
+                EctJsheet_url(),sheet = "List",skip = 1, range = "List!A2:AE3000",
+                col_types = "ciccccccccDDcccicccDDccccccDccD") %>%
                 janitor::clean_names()
         )
         # clean hours fields
         x[, hours_checker1 := as.numeric(gsub("\\,","\\.",hours_checker1))]
         x[, hours_checker2 := as.numeric(gsub("\\,","\\.",hours_checker2))]
         x = x[!is.na(ms)]
-        saveRDS(x, file = "~/Dropbox/EctJ/EctJ-1-key-documents/Report/current-sheet.Rds")
+    x <- x[!grepl("3655", ms)]
+    x <- x[!grepl("3577", ms)]
+        saveRDS(x, file = "/media/dcc213/DCC-0004/Dropbox/EctJ/EctJ-1-key-documents/Report/current-sheet.Rds")
     } else {
-        x = readRDS(file = "~/Dropbox/EctJ/EctJ-1-key-documents/Report/current-sheet.Rds")
+        x = readRDS(file = "/media/dcc213/DCC-0004/Dropbox/EctJ/EctJ-1-key-documents/Report/current-sheet.Rds")
     }
+    # fix missing arrival date field
+    x[, arrival_date := as.Date(max(arrival_date_ee, arrival_date_package,na.rm = TRUE)), by = .(ms, round)]
+    x[(!is.finite(arrival_date)) | is.na(arrival_date) , arrival_date := date_assigned]
+
+    # coerce hours to numeric
+    x[ , hours_checker2 := as.numeric(hours_checker2)]
+    # drop if waiting for submission
+    x = x[is.na(de_comments)]
+    #
+    # resubmitted date
+    data.table::setorder(x,ms,round)
+    x[, date_resub := data.table::shift(arrival_date, type = "lead"), by = ms ]
     x
 }
 
@@ -47,7 +64,7 @@ read_ej <- function(refresh = FALSE){
         x = data.table(
             # TODO https://googlesheets4.tidyverse.org/reference/cell-specification.html
             googlesheets4::read_sheet(
-                sheet_url(),sheet = "List",skip = 1, range = "List!A2:AE2000",
+                sheet_url(),sheet = "List",skip = 1, range = "List!A2:AE3000",
                 col_types = "ciccccccccDDcccicccDDccccccDccD") %>%
                 janitor::clean_names()
         )
@@ -55,9 +72,9 @@ read_ej <- function(refresh = FALSE){
         x[, hours_checker1 := as.numeric(gsub("\\,","\\.",hours_checker1))]
         x[, hours_checker2 := as.numeric(gsub("\\,","\\.",hours_checker2))]
         x = x[!is.na(ms)]
-        saveRDS(x, file = "~/Dropbox/EJ/EJ-1-key-documents/Report/current-sheet.Rds")
+        saveRDS(x, file = "/media/dcc213/DCC-0004/Dropbox/EJ/EJ-1-key-documents/Report/current-sheet.Rds")
     } else {
-        x = readRDS(file = "~/Dropbox/EJ/EJ-1-key-documents/Report/current-sheet.Rds")
+        x = readRDS(file = "/media/dcc213/DCC-0004/Dropbox/EJ/EJ-1-key-documents/Report/current-sheet.Rds")
     }
     # fix missing arrival date field
     x[, arrival_date := as.Date(max(arrival_date_ee, arrival_date_package,na.rm = TRUE)), by = .(ms, round)]
@@ -85,8 +102,14 @@ nazerosum <- function(x,y){
     }
     x + y
 }
+#DC: Edited 16 March 2026
+nazerosum <- function(x, y){
+    x[is.na(x)] <- 0
+    y[is.na(y)] <- 0
+    x + y
+}
 
-clean_list <- function(x,ndays = 60,journal = "EJ"){
+clean_list <- function(x,ndays = 30,journal = "EJ",hz_window = 7){
 
     x[, completed_quarter := zoo::as.yearqtr(date_completed)]
     # create some variables
@@ -127,7 +150,7 @@ clean_list <- function(x,ndays = 60,journal = "EJ"){
     x[ , sround := round]
     x[sround > 2, sround := 3]
     hazard = x[, .(hazard = mean(status == "R")), by = .(arrival_date, sround)]
-    hazard[, hazard_smooth := data.table::frollmean(hazard,n = 11,na.rm = TRUE), by = .(sround)]
+    hazard[, hazard_smooth := data.table::frollmean(hazard,n = hz_window,na.rm = TRUE), by = .(sround)]
 
     # add total timing at completed paper level
     xp <- x[(completed) , list(
@@ -160,9 +183,9 @@ read_replicators <- function(refresh = FALSE){
             googlesheets4::read_sheet(
                 sheet_url(),sheet = "Replicator-Availability")
         )
-        saveRDS(x, file = "~/Dropbox/EJ/EJ-1-key-documents/Report/current-replicators.Rds")
+        saveRDS(x, file = "/media/dcc213/DCC-0004/Dropbox/EJ/EJ-1-key-documents/Report/current-replicators.Rds")
     } else {
-        x = readRDS(file = "~/Dropbox/EJ/EJ-1-key-documents/Report/current-replicators.Rds")
+        x = readRDS(file = "/media/dcc213/DCC-0004/Dropbox/EJ/EJ-1-key-documents/Report/current-replicators.Rds")
     }
     x
 }
@@ -170,13 +193,51 @@ read_replicators <- function(refresh = FALSE){
 #' compute quarterly stats for each replicator
 #'
 #' @export
-billing <- function(rate = 25, write = FALSE,refresh = FALSE){
+billing <- function(rate = 22, write = FALSE,refresh = FALSE){
     xectj = read_ectj(refresh = refresh)
     xej = read_ej(refresh = refresh)
 
+    # There is some issue reading dates from around line 271 of EctJ onwards.
+    # These are misformatted.  Perhaps there is a way to figure out what it is, but for now
+    # I am just cleaning below.  All commented out is just diagnostic
+    #print(xectj[, date_completed])
+    #print(is.factor(xectj$date_completed))
+    #print(class(xectj$date_completed[271]))
+    #print(class(xectj$date_completed[276]))
+
+    setDT(xectj)
+    # clean and parse
+    #xectj[, date_completed := as.character(date_completed)]             # plain character
+    #xectj[, date_completed := stri_trans_general(date_completed, "Any-Latin; Latin-ASCII")]  # normalize characters
+    #xectj[, date_completed := gsub("\\u00A0", "", date_completed)]      # remove non-breaking spaces
+    #xectj[, date_completed := trimws(date_completed)]                   # remove leading/trailing spaces
+    #xectj[, date_completed := dmy(date_completed, quiet = TRUE)]        # parse to Date
+    # only re-parse rows where date_completed failed to come through as a valid Date
+    #bad <- is.na(xectj$date_completed)
+    #if (any(bad)) {
+    #    fixed_chr <- as.character(xectj$date_completed_raw[bad])  # see note below on _raw
+    #    fixed_chr <- stri_trans_general(fixed_chr, "Any-Latin; Latin-ASCII")
+    #    fixed_chr <- gsub("\\u00A0", "", fixed_chr)
+    #    fixed_chr <- trimws(fixed_chr)
+    #    xectj[bad, date_completed := dmy(fixed_chr, quiet = TRUE)]
+    #}
+    xectj[, date_completed := {
+        chr <- as.character(date_completed)
+        chr <- stri_trans_general(chr, "Any-Latin; Latin-ASCII")
+        chr <- gsub("\\u00A0", "", chr)
+        chr <- trimws(chr)
+        fifelse(is.na(date_completed), as.Date(dmy(chr, quiet = TRUE)), date_completed)
+    }]
+    
+  
     xej[  , days_replic := difftime(date_completed, date_assigned, units = "days")]
     xectj[, days_replic := difftime(date_completed, date_assigned, units = "days")]
 
+    #print(xectj[, date_completed])
+    #print(class(xectj$date_completed[271]))
+    #print(class(xectj$date_completed[276]))
+    #print(xectj)
+    
     reps = read_replicators(refresh = refresh)
     # 1. filter out rows of my replicators
     r0 = xectj[checker1 %in% reps$replicator][,.(checker1, checker2,date_assigned,
@@ -265,7 +326,7 @@ billing <- function(rate = 25, write = FALSE,refresh = FALSE){
     # compute total payments by quarter
     qtr = r[, .(completed_jobs = sum(!is.na(date_completed)),
                 completed_papers = .SD[!is.na(date_completed), length(unique(ms))],
-                qtr_payment_euros = round(sum(hours_spent,na.rm = TRUE) * rate,2),
+                qtr_payment_pounds = round(sum(hours_spent,na.rm = TRUE) * rate,2),
                 ongoing_jobs = sum(is.na(date_completed)),
                 Avg_hours = round(mean(hours_spent,na.rm = TRUE),2),
                 Tot_hours = round(sum(hours_spent,na.rm = TRUE),2),
@@ -277,7 +338,7 @@ billing <- function(rate = 25, write = FALSE,refresh = FALSE){
     # compute total payments by quarter for EJ
     qtr_ej = r[journal == "EJ", .(completed_jobs = sum(!is.na(date_completed)),
                 completed_papers = .SD[!is.na(date_completed), length(unique(ms))],
-                qtr_payment_euros = round(sum(hours_spent,na.rm = TRUE) * rate,2),
+                qtr_payment_pounds = round(sum(hours_spent,na.rm = TRUE) * rate,2),
 
                 ongoing_jobs = sum(is.na(date_completed)),
                 Avg_hours = round(mean(hours_spent,na.rm = TRUE),2),
@@ -289,7 +350,7 @@ billing <- function(rate = 25, write = FALSE,refresh = FALSE){
     # compute total payments by quarter for EctJ
     qtr_ectj = r[journal == "EctJ", .(completed_jobs = sum(!is.na(date_completed)),
                                   completed_papers = .SD[!is.na(date_completed), length(unique(ms))],
-                                  qtr_payment_euros = round(sum(hours_spent,na.rm = TRUE) * rate,2),
+                                  qtr_payment_pounds = round(sum(hours_spent,na.rm = TRUE) * rate,2),
                                   ongoing_jobs = sum(is.na(date_completed)),
                                   Avg_hours = round(mean(hours_spent,na.rm = TRUE),2),
                                   Tot_hours = round(sum(hours_spent,na.rm = TRUE),2),
@@ -301,7 +362,7 @@ billing <- function(rate = 25, write = FALSE,refresh = FALSE){
     # compute stats all times
     ov =r[, .(completed_jobs = sum(!is.na(date_completed)),
               completed_papers = .SD[!is.na(date_completed), length(unique(ms))],
-              qtr_payment_euros = round(sum(hours_spent,na.rm = TRUE) * rate,2),
+              qtr_payment_pounds = round(sum(hours_spent,na.rm = TRUE) * rate,2),
               ongoing_jobs = sum(is.na(date_completed)),
               Avg_hours = round(mean(hours_spent,na.rm = TRUE),2),
               Tot_hours = round(sum(hours_spent,na.rm = TRUE),2),
@@ -326,11 +387,11 @@ billing_table_ej <- function(){
     b = billing()
     t = b$qtr_ej[, .(
         Hours = sum(Tot_hours,na.rm = TRUE),
-        Euros = sum(qtr_payment_euros),
+        Euros = sum(qtr_payment_pounds),
         Replicators = .N,
         `Hours/Replicator` = mean(Tot_hours,na.rm = TRUE),
         mean_completed_jobs = mean(completed_jobs),
-        mean_pay = mean(qtr_payment_euros)), by = list(Quarter = completed_quarter)]
+        mean_pay = mean(qtr_payment_pounds)), by = list(Quarter = completed_quarter)]
     t
 
 }
@@ -339,11 +400,11 @@ billing_table_ectj <- function(){
     b = billing()
     t = b$qtr_ectj[, .(
         Hours = sum(Tot_hours,na.rm = TRUE),
-        Euros = sum(qtr_payment_euros),
+        Euros = sum(qtr_payment_pounds),
         Replicators = .N,
         `Hours/Replicator` = mean(Tot_hours,na.rm = TRUE),
         mean_completed_jobs = mean(completed_jobs),
-        mean_pay = mean(qtr_payment_euros)), by = list(Quarter = completed_quarter)]
+        mean_pay = mean(qtr_payment_pounds)), by = list(Quarter = completed_quarter)]
     t
 
 }

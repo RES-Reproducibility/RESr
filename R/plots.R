@@ -1,11 +1,14 @@
 
 
 
-plot_all <- function(journal = "EJ",refresh = FALSE,write = FALSE){
+plot_all <- function(journal = "EJ",refresh = FALSE,write = FALSE,ndays = 30,hz_window = 7){
 
+    print("plotting")
     # load correct data
     li = read_sheet(journal,refresh = refresh)
-    cl = clean_list(li,journal = journal)
+    # ndays    = width (days) of the arrival-date bins used for the trend lines
+    # hz_window = rolling-mean window (obs) for the rejection-hazard curves
+    cl = clean_list(li,journal = journal,ndays = ndays,hz_window = hz_window)
 
     # width and height
     w1 = 8
@@ -15,8 +18,10 @@ plot_all <- function(journal = "EJ",refresh = FALSE,write = FALSE){
     w2 = 5
     h2 = 5
 
-    path = file.path("~","git","EJData","reports",journal,"images")
-    dir.create(path, showWarnings = FALSE)
+    # output folder: set RES_REPORTS_DIR (e.g. in ~/.Renviron) to override the default
+    reports_dir = Sys.getenv("RES_REPORTS_DIR", file.path("~","git","EJData","reports"))
+    path = file.path(reports_dir,journal,"images")
+    dir.create(path, recursive = TRUE, showWarnings = FALSE)
 
 
     out = list()
@@ -25,7 +30,10 @@ plot_all <- function(journal = "EJ",refresh = FALSE,write = FALSE){
 
     tab = cl$iterations[, .(iterations_paper = iterations_paper[1]), by = ms][, .N,  by = iterations_paper]
     out$iter_paper_bar = ggplot(tab, aes(x = iterations_paper, y = N)) +
-        ggplot2::geom_bar(stat="identity", fill = "black") + ggplot2::theme_bw()
+        ggplot2::geom_col(fill = res_cols[["gold"]], width = 0.7) +
+        ggplot2::labs(x = "Iterations per paper", y = "Number of papers",
+                      title = "Iterations per Paper") +
+        theme_res()
 
 
     out$proctime_papers = plot_proctime(cl$papers,by = "Paper")
@@ -38,6 +46,7 @@ plot_all <- function(journal = "EJ",refresh = FALSE,write = FALSE){
     out$data_statements = plot_DS(li)
 
     out$software_ts = plot_software(cl)
+    out$software_share = plot_software_share(cl)
 
     if (write){
         ggplot2::ggsave(file.path(path,"proctime_iters.png"),
@@ -58,7 +67,9 @@ plot_all <- function(journal = "EJ",refresh = FALSE,write = FALSE){
         ggplot2::ggsave(file.path(path,"datastatements.png"),
                         plot = out$data_statements, width = w2, height=h2)
         ggplot2::ggsave(file.path(path,"software.png"),
-                        plot = out$software_ts, width = w1, height=h1)
+                        plot = out$software_ts, width = 10, height = h1)
+        ggplot2::ggsave(file.path(path,"software_share.png"),
+                        plot = out$software_share, width = w1, height = h1)
 
     }
 
@@ -71,18 +82,27 @@ plot_trends <- function(x){
 
     l = list()
     l$p1 = ggplot2::ggplot(melt(n, id.vars = "quarter",value.name = "Count"), aes(x = quarter , y = Count )) +
-        ggplot2::geom_point() + ggplot2::geom_line() +
-        ggplot2::facet_wrap(~variable) + ggplot2::theme_bw()
+        ggplot2::geom_point(colour = res_cols[["slate"]], size = 0.9) +
+        ggplot2::geom_line(colour = res_cols[["gold"]], linewidth = 1) +
+        ggplot2::facet_wrap(~variable) + theme_res()
 
     n[ , Iterations_Paper := Iterations / Papers]
     l$p2 = ggplot2::ggplot(n, aes(x = quarter , y = Iterations_Paper )) +
-        ggplot2::geom_point() + ggplot2::geom_line() + ggplot2::theme_bw()
+        ggplot2::geom_point(colour = res_cols[["slate"]], size = 0.9) +
+        ggplot2::geom_line(colour = res_cols[["gold"]], linewidth = 1) + theme_res()
 
 }
 
 date_labeller <- function(start = "2020-01-01", stop = Sys.Date()){
-    seq(as.Date(start), as.Date(stop), by = "6 months")
+    # one break per year, anchored on 1 January so a "2021" label sits at the year start
+    seq(as.Date(paste0(format(as.Date(start), "%Y"), "-01-01")), as.Date(stop), by = "1 year")
+}
 
+# shared arrival-date axis: yearly labels, overlapping labels dropped
+date_axis <- function(first_date, name = "Arrival Date"){
+    ggplot2::scale_x_date(name, limits = c(as.Date(first_date), NA),
+                          breaks = date_labeller(start = first_date), date_labels = "%Y",
+                          guide = ggplot2::guide_axis(check.overlap = TRUE))
 }
 
 #' give clean_list
@@ -93,16 +113,19 @@ plot_hours_iters_paper <-function(x){
     l = list()
     ii = x$iterations[ ,list(hours_smooth = mean(hours_spent, na.rm= TRUE)), by = date_bin]
 
-    date_scales = ggplot2::scale_x_date("Arrival Date",breaks = date_labeller(start = first_date) ,date_labels = "%Y-%m",
-                              limits = c(as.Date(first_date), NA))
-    vlines = ggplot2::geom_vline(xintercept = as.Date("2023-07-01"))
+    date_scales = date_axis(first_date)
+    # editor changeovers
+    vlines = list(res_vline(as.Date("2023-07-01")), res_vline(as.Date("2025-07-01")))
+    pts    = ggplot2::geom_point(size = 0.6, colour = res_cols[["slate"]], alpha = 0.35)
 
     l$hours_i = ggplot2::ggplot(x$iterations, aes(x = arrival_date, y = hours_spent)) +
-        geom_point(size = 0.5) +
-        ggplot2::geom_line(data = ii, aes(x = date_bin,y = hours_smooth), size = 1, color = "red") +
-        theme_bw() +
-        ggplot2::ggtitle("Hours Per Iteration") +
+        pts +
+        ggplot2::geom_line(data = ii, aes(x = date_bin, y = hours_smooth),
+                           linewidth = 1.1, colour = res_cols[["gold"]]) +
+        theme_res() +
+        ggplot2::labs(title = "Hours per Iteration", y = "Hours") +
         date_scales +
+        ggplot2::coord_cartesian(ylim = c(0, 10)) +
         vlines
 
     pp = x$papers[ ,.(hours_spent = mean(hours_spent, na.rm= TRUE)), by = date_bin]
@@ -110,17 +133,22 @@ plot_hours_iters_paper <-function(x){
     ip = x$papers[,.(iters_paper = mean(iterations_paper, na.rm= TRUE)), by = date_bin]
 
 
-    l$hours_p = ggplot2::ggplot(x$papers, aes(x = arrival_date, y = hours_spent)) + geom_point(size = 0.5) +
-        ggplot2::geom_line(data = pp, aes(x = date_bin, y = hours_spent), color = "red",linewidth = 1) +
-        theme_bw() +
-        ggplot2::ggtitle("Hours Per Paper") +
+    l$hours_p = ggplot2::ggplot(x$papers, aes(x = arrival_date, y = hours_spent)) +
+        pts +
+        ggplot2::geom_line(data = pp, aes(x = date_bin, y = hours_spent),
+                           linewidth = 1.1, colour = res_cols[["gold"]]) +
+        theme_res() +
+        ggplot2::labs(title = "Hours per Paper", y = "Hours") +
         date_scales +
+        ggplot2::coord_cartesian(ylim = c(0, 20)) +
         vlines
 
-    l$iters_p = ggplot2::ggplot(x$papers, aes(x = arrival_date, y = iterations_paper)) + geom_point(size = 0.5) +
-        ggplot2::geom_line(data = ip, aes(x = date_bin, y = iters_paper)  , color = "red",size = 1) +
-        ggplot2::theme_bw() +
-        ggplot2::ggtitle("Iterations Per Paper") +
+    l$iters_p = ggplot2::ggplot(x$papers, aes(x = arrival_date, y = iterations_paper)) +
+        pts +
+        ggplot2::geom_line(data = ip, aes(x = date_bin, y = iters_paper),
+                           linewidth = 1.1, colour = res_cols[["gold"]]) +
+        theme_res() +
+        ggplot2::labs(title = "Iterations per Paper", y = "Iterations") +
         date_scales +
         vlines
 
@@ -133,7 +161,7 @@ firstdate <- function(x,def_init = "2020-01-01"){
 }
 
 
-plot_proctime <- function(x, ndays = 60, by = "Iteration"){
+plot_proctime <- function(x, by = "Iteration"){
 
     first_date = firstdate(x)
 
@@ -146,6 +174,7 @@ plot_proctime <- function(x, ndays = 60, by = "Iteration"){
                                                "cumtime_resubmission"),
                               value.name =  "Days")
         mr = mr[Days < 50 & arrival_date > "2020-01-01" & Days >= 0]
+        write.csv(mr, "cumulativestats.csv", row.names = FALSE)
         # collapsed
         mr_col = mr[,lapply(.SD,mean,na.rm = TRUE), by = .(date_bin, variable),.SDcols = "Days"]
 
@@ -164,39 +193,106 @@ plot_proctime <- function(x, ndays = 60, by = "Iteration"){
                               value.name =  "Days")
         mr = mr[Days < 60 & arrival_date > max("2020-01-01",mr[, min(arrival_date,na.rm = TRUE)], na.rm = TRUE) & Days >= 0]
 
+        write.csv(mr, "paperstats.csv", row.names = FALSE)
         # collapsed
         mr_col = mr[,lapply(.SD,mean,na.rm = TRUE), by = .(date_bin, variable),.SDcols = "Days"]
-
         hline_v = 25
 
     }
-    p = ggplot2::ggplot(mr, aes(x = arrival_date,y= Days, color = variable)) + ggplot2::geom_point(size = 0.5) +
-        ggplot2::geom_line(data = mr_col, aes(x = date_bin, y = Days, color = variable),linewidth = 1)
+    p = ggplot2::ggplot(mr, aes(x = arrival_date, y = Days, color = variable)) +
+        ggplot2::geom_point(size = 0.5, alpha = 0.25) +
+        ggplot2::geom_line(data = mr_col, aes(x = date_bin, y = Days, color = variable),
+                           linewidth = 1.4)
 
     #days
-    days = p + ggplot2::theme_bw() + ggplot2::theme(legend.position = "bottom") +
-        ggplot2::scale_color_discrete(name = "Time Until:",
-                           labels = labs) +
-        ggplot2::scale_x_date("Arrival Date",limits = c(as.Date(first_date), NA),breaks = date_labeller(start = first_date)  ,date_labels = "%Y-%m") +
-        ggplot2::geom_vline(xintercept = as.Date("2023-07-01")) +
-        ggplot2::geom_hline(yintercept = hline_v, linetype = "dashed") +
-        ggplot2::scale_y_continuous(breaks = c(0,15,20,25,40,60)) +
-        ggplot2::ggtitle(glue::glue("Processing Time By {by}"))
+    days = p +
+        scale_colour_res(type = "sequential", name = "Time until:", labels = labs) +
+        date_axis(first_date) +
+        res_vline(as.Date("2023-07-01")) +
+        res_vline(as.Date("2025-07-01")) +
+        ggplot2::geom_hline(yintercept = hline_v, linetype = "dashed",
+                            colour = res_cols[["brick"]], linewidth = 0.6) +
+        ggplot2::scale_y_continuous(breaks = c(0, 15, 20, 25, 40, 60)) +
+        ggplot2::labs(title = glue::glue("Processing Time by {by}"),
+                      subtitle = "Points: individual observations · lines: binned means") +
+        ggplot2::guides(colour = ggplot2::guide_legend(override.aes = list(linewidth = 2, alpha = 1))) +
+        theme_res()
 
     days
 }
 
-plot_software <- function(cl){
-    l = data.table::melt(list_software(cl)$time_series, id.vars = "completed_quarter")
-    ls = subset(l,
-                variable %in% c("stata","R","python","matlab","ArcGIS_QGIS","fortran","mathematica","julia") &
-                completed_quarter > "2020-01-01")
+pretty_software <- c(stata = "Stata", R = "R", python = "Python", matlab = "MATLAB",
+                     GAMS = "GAMS", ArcGIS_QGIS = "ArcGIS / QGIS", fortran = "Fortran",
+                     cpp = "C++", mathematica = "Mathematica", julia = "Julia",
+                     excel = "Excel", SAS = "SAS", dynare = "Dynare", ztree = "z-Tree",
+                     GAUSS = "GAUSS", Other = "Other")
 
-    ggplot(ls, aes(x = completed_quarter, y = value, color = variable)) +
-        geom_line(linewidth = 1) + theme_bw() +
-        ggplot2::scale_y_log10(name = "proportion [log scale]")
+pct_lab <- function(x) paste0(round(100 * x), "%")
 
+#' Software used over time: one small panel per language
+#'
+#' Each panel shows that language's share of completed papers per year (gold),
+#' with every other language drawn faintly behind it for context. Panels are
+#' ordered by overall share and titled with it.
+plot_software <- function(cl, n_max = 8){
+    # one row per completed paper (final round), one logical column per language
+    pp = data.table::copy(list_software(cl)$papers)
+    pp[, year := floor(as.numeric(completed_quarter))]
+    pp = pp[year >= 2020]
+    vars = intersect(names(pretty_software), names(pp))
+    # yearly shares: quarters are too few papers to read on a slide
+    l = data.table::melt(pp, id.vars = "year", measure.vars = vars,
+                         variable.name = "software", variable.factor = FALSE)
+    yr = l[, .(share = mean(value, na.rm = TRUE)), by = .(year, software)]
 
+    overall = l[, .(overall = mean(value, na.rm = TRUE)), by = software][order(-overall)]
+    keep = head(overall[overall > 0, software], n_max)
+    yr = yr[software %in% keep]
+    labs = overall[software %in% keep,
+                   paste0(pretty_software[software], " (", pct_lab(overall), ")")]
+    names(labs) = keep
+    yr[, panel := factor(labs[software], levels = labs)]
+
+    bg = data.table::copy(yr)[, grp := software][, panel := NULL]
+
+    ggplot2::ggplot(yr, aes(x = year, y = share)) +
+        ggplot2::geom_line(data = bg, aes(group = grp), colour = res_cols[["grid"]],
+                           linewidth = 0.6) +
+        ggplot2::geom_area(fill = res_cols[["gold"]], alpha = 0.18) +
+        ggplot2::geom_line(colour = res_cols[["gold"]], linewidth = 1.3) +
+        ggplot2::geom_point(colour = res_cols[["black"]], size = 1.4) +
+        ggplot2::facet_wrap(~panel, ncol = 4) +
+        ggplot2::scale_y_continuous("Share of completed papers", labels = pct_lab,
+                                    expand = ggplot2::expansion(mult = c(0, 0.05))) +
+        ggplot2::scale_x_continuous("Year completed", breaks = function(x) seq(ceiling(x[1]), floor(x[2]), by = 2)) +
+        ggplot2::labs(title = "Software Used Over Time",
+                      subtitle = glue::glue("Share of completed packages using each language, by year ",
+                                            "(N = {nrow(pp)} papers; overall share in brackets)")) +
+        theme_res() +
+        ggplot2::theme(panel.spacing.x = ggplot2::unit(1.2, "lines"))
+}
+
+#' Overall software shares as a ranked horizontal bar chart
+plot_software_share <- function(cl){
+    dd = data.table::copy(list_software(cl)$table)
+    dd[, label := ifelse(Software %in% names(pretty_software), pretty_software[Software], Software)]
+    # keep "Other" at the bottom regardless of size
+    lev = c(dd[Software == "Other", label], rev(dd[Software != "Other", label]))
+    dd[, label := factor(label, levels = lev)]
+    dd[, fill := ifelse(Software == "Other", "other", "main")]
+
+    ggplot2::ggplot(dd, aes(x = Proportion, y = label, fill = fill)) +
+        ggplot2::geom_col(width = 0.7, show.legend = FALSE) +
+        ggplot2::geom_text(aes(label = pct_lab(Proportion)), hjust = -0.15,
+                           colour = res_cols[["ink"]], size = 4) +
+        ggplot2::scale_fill_manual(values = c(main = res_cols[["gold"]], other = res_cols[["grey"]])) +
+        ggplot2::scale_x_continuous("Share of completed papers", labels = pct_lab,
+                                    expand = ggplot2::expansion(mult = c(0, 0.12))) +
+        ggplot2::labs(y = NULL, title = "Software Used",
+                      subtitle = "Packages can use more than one language, so shares sum to more than 100%") +
+        theme_res() +
+        ggplot2::theme(panel.grid.major.y = ggplot2::element_blank(),
+                       axis.text.y = ggplot2::element_text(size = 12, colour = res_cols[["black"]]))
 }
 
 #' share of software used
@@ -255,11 +351,12 @@ list_software <- function(clean_list){
     dd[, Proportion := round(Proportion, 3)]
 
     # time series of software
+    x[ , final := NULL]
     ts = x[, lapply(.SD, mean,na.rm = TRUE), by = completed_quarter]
 
     data.table::setcolorder(dd, neworder = c("Software","Proportion"))
     data.table::setorder(dd, -Proportion)
-    list(table = dd, time_series = ts)
+    list(table = dd, time_series = ts, papers = x)
 }
 
 #' Plot Data Statements
@@ -290,8 +387,11 @@ plot_DS <- function(x){
         ds_P = "Partial Replication Only"
 
     )
-    ggplot2::ggplot(m, aes(x = arrival_quarter, y = Share)) + ggplot2::geom_line() +
-        ggplot2::facet_wrap(~variable,ncol = 1, labeller = ggplot2::as_labeller(facet_names)) + ggplot2::theme_bw()
+    ggplot2::ggplot(m, aes(x = arrival_quarter, y = Share)) +
+        ggplot2::geom_line(colour = res_cols[["gold"]], linewidth = 0.9) +
+        ggplot2::facet_wrap(~variable, ncol = 1, labeller = ggplot2::as_labeller(facet_names)) +
+        ggplot2::labs(x = "Arrival quarter", title = "Data Statements Over Time") +
+        theme_res()
 }
 
 
@@ -302,11 +402,15 @@ plot_hazard <- function(x){
 
     m = x[, .(mh = mean(hazard_smooth, na.rm = TRUE)),by = round]
 
-    # data.table::setnames(x, "hazard_smooth", "hazard")
-    ggplot2::ggplot(x, aes(x = arrival_date, y = hazard_smooth, color = round)) + ggplot2::geom_line() +
-        ggplot2::theme_bw() + ggplot2::theme(legend.position = "bottom") +
-        ggplot2::geom_vline(xintercept = as.Date("2023-07-01"),size = 1) +
-        ggplot2::geom_line(aes(y = ave(hazard_smooth, round, FUN = function(x){mean(x,na.rm = TRUE)})),size = 1) +
-        ggplot2::ggtitle("Rejection Hazard by Round of Iteration")
+    ggplot2::ggplot(x, aes(x = arrival_date, y = hazard_smooth, color = round)) +
+        ggplot2::geom_line(linewidth = 0.5, alpha = 0.5) +
+        ggplot2::geom_line(aes(y = ave(hazard_smooth, round, FUN = function(x){mean(x,na.rm = TRUE)})),
+                           linewidth = 1.1) +
+        res_vline(as.Date("2023-07-01")) +
+        res_vline(as.Date("2025-07-01")) +
+        scale_colour_res(type = "qualitative", name = "Round") +
+        ggplot2::labs(x = "Arrival date", y = "Rejection hazard",
+                      title = "Rejection Hazard by Round of Iteration") +
+        theme_res()
 
 }
